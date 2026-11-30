@@ -26,11 +26,13 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  ver:
+  version-check:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     outputs:
       version: ${{ steps.ver.outputs.full }}
       publish: ${{ steps.ver.outputs.release }}
+      mode: ${{ steps.ver.outputs.mode }}
     steps:
       - uses: actions/checkout@v7
         with: { fetch-depth: 0, persist-credentials: false }
@@ -39,33 +41,37 @@ jobs:
         env:
           GITHUB_EVENT_NAME: ${{ github.event_name }}
           LOCAL_RELEASE: ${{ inputs.local_release }}
-          RECONCILE: ${{ inputs.reconcile }}
           GH_TOKEN: ${{ github.token }}
         run: |
           set -eu
-          sh build/derive-upstream-version.sh
-          effective_local_release="$LOCAL_RELEASE"
-          [ "$RECONCILE" = true ] && effective_local_release=true
-          mode="$(LOCAL_RELEASE="$effective_local_release" sh "$SHIPYARD_SCRIPTS/release-mode.sh")"
-          out="$(sh build/version.sh "$mode")"
-          full="$(printf '%s\n' "$out" | sed -n 's/^FULL=//p')"
-          rel="$(printf '%s\n' "$out" | sed -n 's/^RELEASE=//p')"
-          [ -n "$full" ] || { echo "::error::version.sh gave no FULL= line: $out"; exit 1; }
-          [ "$GITHUB_REF_NAME" = main ] || rel=no
-          # spec: shipyard SKILL.md "A release is a declared state, not an event" -- a reconcile
-          #       dispatch cuts N+1, so it publishes only while no release carries this tree's state;
-          #       a human local_release=true dispatch stays ungated, since choosing it is the decision
-          if [ "$rel" = yes ] && [ "$RECONCILE" = true ]; then
-            digest="$(sh "$SHIPYARD_SCRIPTS/release-state.sh")"
-            answer="$(sh "$SHIPYARD_SCRIPTS/release-needed.sh" --digest "$digest" --version "$full")"
-            echo "reconcile: release-needed.sh says $answer"
-            case "$answer" in
-              PUBLISH) : ;;
-              *) rel=no ;;
-            esac
-          fi
-          { echo "full=$full"; echo "release=$rel"; } >> "$GITHUB_OUTPUT"
-          echo "version=$full publish=$rel"
+          mode="$(sh "$SHIPYARD_SCRIPTS/release-mode.sh")"
+          full="$(sh "$SHIPYARD_SCRIPTS/release-version.sh" --product wezterm --mode "$mode")"
+          minted=no; git rev-parse -q --verify "refs/tags/$full" >/dev/null && minted=yes
+          rel=no
+          # spec: SKILL.md "Release workflow" -- only a push to main or an explicit dispatch publishes
+          case "$GITHUB_EVENT_NAME:$GITHUB_REF" in
+            push:refs/heads/main)
+              if [ "$mode" = local ] || [ "$minted" = no ]; then rel=yes; fi ;;
+            workflow_dispatch:*)
+              if [ "$mode" = local ] || [ "$minted" = no ]; then
+                rel=yes
+              else
+                # spec: SKILL.md "A release is a declared state, not an event" -- a dispatch that is not a
+                #       repackage publishes only a declared state no release carries yet, as N+1
+                digest="$(sh "$SHIPYARD_SCRIPTS/release-state.sh")"
+                answer="$(sh "$SHIPYARD_SCRIPTS/release-needed.sh" --digest "$digest" --version "$full" --repo "$GITHUB_REPOSITORY")"
+                echo "release-needed: $answer"
+                if [ "$answer" = PUBLISH ]; then
+                  mode=local
+                  full="$(sh "$SHIPYARD_SCRIPTS/release-version.sh" --product wezterm --mode "$mode")"
+                  rel=yes
+                fi
+              fi ;;
+          esac
+          sh "$SHIPYARD_SCRIPTS/check-release-version.sh" --product wezterm --version "$full" --sha "$GITHUB_SHA" \
+            --mode "$mode" --publishing "$rel"
+          { echo "full=$full"; echo "release=$rel"; echo "mode=$mode"; } >> "$GITHUB_OUTPUT"
+          echo "version=$full publish=$rel mode=$mode"
       # spec: INGREDIENTS.md "Version form" -- a snapshot older than the last release, or as old with
       #       another commit, is never published as a downgrade
       - name: The pinned snapshot is not older than the previous release's
@@ -79,7 +85,7 @@ jobs:
           echo "$FULL follows $prev"
 
   build:
-    needs: ver
+    needs: version-check
     runs-on: ubuntu-latest
     timeout-minutes: 300
     env:
@@ -90,10 +96,10 @@ jobs:
       - uses: Mavergreen/shipyard/.github/actions/install@v1
       - name: Build out of tree
         run: echo "MAVERICKS_BUILD_ROOT=$RUNNER_TEMP/mm-build" >> "$GITHUB_ENV"
-      - name: Pin the version the ver job resolved, and the upstream version under it
+      - name: Pin the version version-check resolved, and the upstream version under it
         run: |
           set -eu
-          printf '%s\n' "${{ needs.ver.outputs.version }}" > VERSION
+          printf '%s\n' "${{ needs.version-check.outputs.version }}" > VERSION
           sh build/derive-upstream-version.sh
       - name: Record the pre-build tree
         run: sh "$SHIPYARD_SCRIPTS/assert-tree-clean.sh" --record
@@ -104,7 +110,7 @@ jobs:
           set -eu
           pin() { tr -d '[:space:]' < "components/$1/version"; }
           sh "$SHIPYARD_SCRIPTS/install-products.sh" "rust@$(pin rust)" "clang22@$(pin clang22)"
-          sh build/tools.sh check --mode cross
+          sh build/tools.sh check --mode modern
       - name: Cross-build the release for x86_64 10.9 and stage the product bundle
         run: sh build/build-cross.sh
       - name: Every Mach-O in the bundle passes the compat guard
@@ -148,7 +154,7 @@ jobs:
         run: sh "$SHIPYARD_SCRIPTS/assert-tree-clean.sh"
 
   collect:
-    needs: [ver, build]
+    needs: [version-check, build]
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
@@ -173,7 +179,7 @@ jobs:
           tar -xf "$RUNNER_TEMP/in/stage.tar" -C "$RUNNER_TEMP/stage"
           sh build/package-pkg.sh --app "$RUNNER_TEMP/stage/Mavericks WezTerm.app" \
             --updater-app "$RUNNER_TEMP/stage/wezterm-updater.app" \
-            --version "${{ needs.ver.outputs.version }}" --out "$DIST"
+            --version "${{ needs.version-check.outputs.version }}" --out "$DIST"
       # spec: shipyard SKILL.md "Artifact conformance" -- off macOS, Mach-O is read with clang22's
       - name: clang22's Mach-O readers for this Linux host
         run: |
@@ -185,7 +191,7 @@ jobs:
       - name: Release notes
         run: |
           set -eu
-          V="${{ needs.ver.outputs.version }}"
+          V="${{ needs.version-check.outputs.version }}"
           sh "$SHIPYARD_SCRIPTS/release-notes.sh" --tag "$V" --version "$V" \
             --product WezTerm --min-os 10.9.5 --out "$DIST/RELEASE_NOTES.md"
       - name: Record the declared state in the notes
@@ -194,32 +200,32 @@ jobs:
           digest="$(sh "$SHIPYARD_SCRIPTS/release-state.sh")"
           sh "$SHIPYARD_SCRIPTS/release-state-record.sh" --notes-file "$DIST/RELEASE_NOTES.md" --digest "$digest"
       - name: Sign the pkg and write its feed
-        if: needs.ver.outputs.publish == 'yes'
+        if: needs.version-check.outputs.publish == 'yes'
         env:
           SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
           GH_TOKEN: ${{ github.token }}
         run: |
           set -eu
           printenv SPARKLE_PRIVATE_KEY | grep -q . || { echo "::error::SPARKLE_PRIVATE_KEY is not visible to this repo"; exit 1; }
-          V="${{ needs.ver.outputs.version }}"
+          V="${{ needs.version-check.outputs.version }}"
           base="https://github.com/${GITHUB_REPOSITORY}/releases/download/$V"
           sh "$SHIPYARD_SCRIPTS/sign_and_appcast.sh" --product wezterm --feed-dir "$DIST" \
             --channel-title "WezTerm for Mavericks" --version "$V" --pkg-url "$base/wezterm-$V.pkg" \
             --notes-file "$DIST/RELEASE_NOTES.md" --pkg "$DIST/wezterm-$V.pkg" --min-os 10.9.5
       - name: Unsigned stand-in feed (never published)
-        if: needs.ver.outputs.publish != 'yes'
-        run: sh "$SHIPYARD_SCRIPTS/stand-in-feeds.sh" "$DIST" "${{ needs.ver.outputs.version }}"
+        if: needs.version-check.outputs.publish != 'yes'
+        run: sh "$SHIPYARD_SCRIPTS/stand-in-feeds.sh" "$DIST" "${{ needs.version-check.outputs.version }}"
       - name: Artifact conformance
         run: |
           set -eu
-          facts="$(sh "$SHIPYARD_SCRIPTS/artifact-facts.sh" "$DIST" "${{ needs.ver.outputs.version }}")"
+          facts="$(sh "$SHIPYARD_SCRIPTS/artifact-facts.sh" "$DIST" "${{ needs.version-check.outputs.version }}")"
           printf '%s\n' "$facts" | sh "$SHIPYARD_SCRIPTS/check-artifact-conformance.sh"
       - name: The feed is an upgrade
-        if: needs.ver.outputs.publish == 'yes'
+        if: needs.version-check.outputs.publish == 'yes'
         run: |
           set -eu
           sh "$SHIPYARD_SCRIPTS/assert_appcast_upgradeable.sh" --appcast "$DIST/wezterm.xml" \
-            --version "${{ needs.ver.outputs.version }}"
+            --version "${{ needs.version-check.outputs.version }}"
       - uses: actions/upload-artifact@v7
         with:
           name: mavergreen-wezterm
@@ -231,7 +237,7 @@ jobs:
         run: sh "$SHIPYARD_SCRIPTS/assert-tree-clean.sh"
 
   vm-test:
-    needs: [ver, build, collect]
+    needs: [version-check, build, collect]
     runs-on: ubuntu-latest
     timeout-minutes: 180
     permissions:
@@ -262,7 +268,7 @@ jobs:
       - name: Install the pkg on Mac OS X 10.9, check it, and run the repo's and upstream's tests there
         uses: Mavergreen/mavericks-vm@v1
         env:
-          WEZTERM_FULL_VERSION: ${{ needs.ver.outputs.version }}
+          WEZTERM_FULL_VERSION: ${{ needs.version-check.outputs.version }}
         with:
           image-key: ${{ secrets.MAVERICKS_VM_KEY }}
           cpu: '4'
@@ -295,31 +301,35 @@ jobs:
             exit "$bad"
 
   scan:
-    needs: [ver, collect]
-    if: always() && needs.ver.outputs.publish == 'yes'
+    needs: [version-check, collect]
+    if: always() && needs.version-check.outputs.publish == 'yes'
     permissions: { actions: read, contents: read }
     uses: Mavergreen/shipyard/.github/workflows/scan-for-key.yml@v1
     with: { artifact: mavergreen-wezterm }
     secrets: { SPARKLE_PRIVATE_KEY: "${{ secrets.SPARKLE_PRIVATE_KEY }}" }
 
   publish:
-    needs: [ver, collect, scan, vm-test]
-    if: needs.ver.outputs.publish == 'yes'
+    needs: [version-check, collect, scan, vm-test]
+    if: needs.version-check.outputs.publish == 'yes'
     permissions: { contents: write }
     uses: Mavergreen/shipyard/.github/workflows/publish-release.yml@v1
-    with: { version: "${{ needs.ver.outputs.version }}", artifact: mavergreen-wezterm }
+    with:
+      version: "${{ needs.version-check.outputs.version }}"
+      product: wezterm
+      release-mode: "${{ needs.version-check.outputs.mode }}"
+      artifact: mavergreen-wezterm
 
   retry:
-    needs: [ver, publish]
+    needs: [version-check, publish]
     if: always() && needs.publish.result == 'failure'
     permissions: { contents: read, actions: write }
     uses: Mavergreen/shipyard/.github/workflows/retry-release.yml@v1
-    with: { version: "${{ needs.ver.outputs.version }}" }
+    with: { version: "${{ needs.version-check.outputs.version }}" }
 
   required:
     name: required (release)
     if: always()
-    needs: [ver, build, collect, vm-test, scan, publish, retry]
+    needs: [version-check, build, collect, vm-test, scan, publish, retry]
     runs-on: ubuntu-latest
     steps:
       - uses: Mavergreen/shipyard/.github/actions/required-gate@v1

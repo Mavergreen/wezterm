@@ -30,7 +30,7 @@ The local acceptance record binds prepared input provenance, executable/staged C
 
 ## Build tools
 
-The build runs these family products, each pinned to one release. `build/environment.sh` first runs `build/tools.sh check`, which refuses unless each product's installed manifest (`/usr/local/mavergreen/<short>/mavergreen.plist`, key `version`) equals its pin, naming the product, the pin and what is installed. It then takes every tool from that product's own tree (`/usr/local/mavergreen/<short>/bin`), never the link farm, so the pinned product is the one used whichever member of its group is selected. Preparation (`build/prepare.sh`) needs only cargo, for `cargo fetch --locked` and `cargo update --offline`, whose output is the prepared lock; it checks the rust pin alone with `build/tools.sh tree rust` and runs that tree's cargo. `MAVERGREEN_TOOL_ROOT` moves the root both look under. A release's native and cross products share one pin, as fetch_clang22.sh expects of `components/clang22`: a native build checks `rust`, `clang22` and `make`, a cross build `rust-cross`, `clang22-cross` and `make`.
+The build runs these family products, each pinned to one release. `build/environment.sh` first runs `build/tools.sh check`, which refuses unless each product's installed manifest (`/usr/local/mavergreen/<short>/mavergreen.plist`, key `version`) equals its pin, naming the product, the pin and what is installed. It then takes every tool from that product's own tree (`/usr/local/mavergreen/<short>/bin`), never the link farm, so the pinned product is the one used whichever member of its group is selected. Preparation (`build/prepare.sh`) needs only cargo, for `cargo fetch --locked` and `cargo update --offline`, whose output is the prepared lock; it checks the rust pin alone with `build/tools.sh tree rust` and runs that tree's cargo. `MAVERGREEN_TOOL_ROOT` moves the root both look under. A release's native and cross products share one pin, as fetch_clang22.sh expects of `components/clang22`: a `mavericks`-mode build checks `rust`, `clang22` and `make`, a `modern`-mode one `rust-cross`, `clang22-cross` and `make`.
 
 | Ingredient | Pinned in | Renovate | On a bump | Why this release |
 |---|---|---|---|---|
@@ -45,7 +45,7 @@ Not pinned: `shipyard-cmake` and the shipyard scripts are the shared facility th
 
 ## The Sparkle updater
 
-`CMakeLists.txt` is the Sparkle updater, `wezterm-updater.app`. Its identity comes from shipyard's registry line for `wezterm`: bundle id `dev.mavergreen.wezterm.updater` and the feed `https://github.com/Mavergreen/wezterm/releases/latest/download/wezterm.xml`. `build/build-updater.sh` builds it with the clang22 release `components/clang22` pins, through shipyard's `fetch_clang22.sh`, with `RequireAppleClang` off and the documented OBJC flags. It is built for x86_64 at 10.9 only, because the product ships no arm64 slice. Its icon is upstream's `terminal.icns` from the verified prepared source (see above), so configuring before `build/prepare.sh` fails, naming it. Its version is the prepared snapshot version. Its public key is the family's, in `updater/ed25519_key.pub`. `tests/updater.sh` checks the identity, version and icon. It also checks that the updater links only the system and Sparkle, never the product it updates, and that it passes the compat guard. `CMakePresets.json` offers `native` and `cross` presets on shipyard's for configuring it by hand with the installed pinned clang22.
+`CMakeLists.txt` is the Sparkle updater, `wezterm-updater.app`. Its identity comes from shipyard's registry line for `wezterm`: bundle id `dev.mavergreen.wezterm.updater` and the feed `https://github.com/Mavergreen/wezterm/releases/latest/download/wezterm.xml`. `build/build-updater.sh` builds it with the clang22 release `components/clang22` pins, through shipyard's `fetch_clang22.sh`, with `RequireAppleClang` off and the documented OBJC flags. It is built for x86_64 at 10.9 only, because the product ships no arm64 slice. Its icon is upstream's `terminal.icns` from the verified prepared source (see above), so configuring before `build/prepare.sh` fails, naming it. Its version is the prepared snapshot version. Its public key is the family's, in `updater/ed25519_key.pub`. `tests/updater.sh` checks the identity, version and icon. It also checks that the updater links only the system and Sparkle, never the product it updates, and that it passes the compat guard. `CMakePresets.json` offers `mavericks` and `modern` presets on shipyard's for configuring it by hand with the installed pinned clang22.
 
 Shipyard 1.0.677 and later carry the `wezterm` registry line. With an older shipyard, `tests/updater.sh` exits 77, naming the shipyard it found.
 
@@ -91,6 +91,10 @@ Every other test runs in `build`: the host-agnostic ones in full, and the macOS-
 ## Version form
 
 The version is `YYYYMMDD.HHMMSS-mavericks.N`, for example `20261026.072628-mavericks.1`, and its comparison key is `20261026.072628.1`. The upstream part is the pinned commit's UTC committer time, which `build/derive-upstream-version.sh` copies from `COMMITTED` in `components/wezterm/version` into the gitignored `UPSTREAM_VERSION`. This deviates from ed25519's date-only form on purpose: weekly snapshots of upstream `main` can share a day, and a date alone would give two different commits one version. A native 10.9 build has no git to read the time from the commit, so `COMMITTED` is recorded in the pin beside `SHA256`, taken from the commit itself. `build/check-snapshot-order.sh` (CI only) refuses a `COMMITTED` older than the previous release's, or equal to it with a different `DIGEST`.
+
+## Versioning
+
+- port
 
 ## Declared state
 

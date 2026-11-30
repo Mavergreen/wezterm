@@ -57,7 +57,7 @@ cat > "$TEST_ROOT/check-linux.sh" <<'EOF'
 set -eu
 . "$2/expect.sh"
 t=$MAVERGREEN_TOOL_ROOT/usr/local/mavergreen
-expect MODE "$MODE" cross
+expect MODE "$MODE" modern
 expect RUSTC "$RUSTC" "$t/rust/bin/rustc"
 expect AR "$AR" "$t/clang22/bin/llvm-ar"
 expect 'MAKE (the host make)' "$MAKE" "$3/make"
@@ -82,7 +82,7 @@ mkdir -p "$hostbin"
 stub "$hostbin/make"
 stub "$hostbin/cmake"
 assert_run 0 env FIXTURE_LOG="$FIXTURE_LOG" MAVERGREEN_TOOL_ROOT="$TEST_ROOT/linux" WEZTERM_TOOLS_HOST=linux SDKROOT=/hostile \
-    PATH="$hostbin:$PATH" sh "$ROOT/build/environment.sh" --mode cross sh "$TEST_ROOT/check-linux.sh" x86_64-unknown-linux-gnu "$TEST_ROOT" "$hostbin"
+    PATH="$hostbin:$PATH" sh "$ROOT/build/environment.sh" --mode modern sh "$TEST_ROOT/check-linux.sh" x86_64-unknown-linux-gnu "$TEST_ROOT" "$hostbin"
 grep -F -x "$TEST_ROOT/linux/usr/local/mavergreen/clang22/bin/clang|$sdk|-target x86_64-apple-macos10.9 -isysroot $sdk -c probe.c" "$FIXTURE_LOG" > /dev/null ||
     fail "the Linux cross target compiler wrapper did not run clang22's clang; it ran: $(cat "$FIXTURE_LOG")"
 pass "cross mode on Linux: the Linux-hosted rust and clang22 for the 10.9 target, the host's cc and make, no global SDKROOT"
@@ -91,7 +91,7 @@ cat > "$TEST_ROOT/check-cross.sh" <<'EOF'
 set -eu
 . "$2/expect.sh"
 t=$MAVERGREEN_TOOL_ROOT/usr/local/mavergreen
-expect MODE "$MODE" cross
+expect MODE "$MODE" modern
 expect RUSTC "$RUSTC" "$t/rust-cross/bin/rustc"
 expect CARGO "$CARGO" "$t/rust-cross/bin/cargo"
 expect AR "$AR" "$t/clang22-cross/bin/llvm-ar"
@@ -135,7 +135,7 @@ for host in aarch64-apple-darwin x86_64-apple-darwin; do
     trees=$TEST_ROOT/cross/usr/local/mavergreen
     assert_run 0 env FIXTURE_LOG="$FIXTURE_LOG" MAVERGREEN_TOOL_ROOT="$TEST_ROOT/cross" WEZTERM_TOOLS_HOST=mac SDKROOT=/hostile \
         CC_x86_64_apple_darwin=/hostile CXX_x86_64_apple_darwin=/hostile HOST_CC=/hostile HOST_CXX=/hostile \
-        sh "$ROOT/build/environment.sh" --mode cross sh "$TEST_ROOT/check-cross.sh" "$host" "$TEST_ROOT"
+        sh "$ROOT/build/environment.sh" --mode modern sh "$TEST_ROOT/check-cross.sh" "$host" "$TEST_ROOT"
     for compiler in clang:probe.c clang++:probe.cc; do
         line="$trees/clang22-cross/bin/${compiler%%:*}|$sdk|-target x86_64-apple-macos10.9 -isysroot $sdk -c ${compiler#*:}"
         grep -F -x "$line" "$FIXTURE_LOG" > /dev/null ||
@@ -144,9 +144,9 @@ for host in aarch64-apple-darwin x86_64-apple-darwin; do
 done
 pass 'cross mode: rust-cross and clang22-cross for the 10.9 target, the runner'"'"'s clang for the host, no global SDKROOT'
 
-for arguments in '--mode' '--mode bogus true' '--mode cross'; do
+for arguments in '--mode' '--mode bogus true' '--mode modern'; do
     assert_run 1 sh "$ROOT/build/environment.sh" $arguments
-    assert_output 'usage: environment.sh [--mode native|cross] COMMAND'
+    assert_output 'usage: environment.sh [--mode mavericks|modern] COMMAND'
 done
 pass 'environment.sh refuses an unknown mode or a missing command'
 
@@ -154,8 +154,8 @@ mkdir -p "$TEST_ROOT/stale/usr/local/mavergreen/clang22" "$TEST_ROOT/stale/usr/l
 for short in clang22 clang22-cross; do
     printf '<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0">\n<dict>\n  <key>version</key>\n  <string>0.0.1</string>\n</dict>\n</plist>\n' > "$TEST_ROOT/stale/usr/local/mavergreen/$short/mavergreen.plist"
 done
-for mode in native cross; do
-    case "$mode" in native) clang=clang22 rust=rust ;; cross) clang=clang22-cross rust=rust-cross ;; esac
+for mode in mavericks modern; do
+    case "$mode" in mavericks) clang=clang22 rust=rust ;; modern) clang=clang22-cross rust=rust-cross ;; esac
     assert_run 1 env MAVERGREEN_TOOL_ROOT="$TEST_ROOT/stale" WEZTERM_TOOLS_HOST=mac sh "$ROOT/build/environment.sh" --mode "$mode" sh -c 'echo ENVIRONMENT_RAN'
     assert_output "$clang: pinned at $(cat "$ROOT/components/clang22/version"), but 0.0.1 is installed"
     assert_output "$rust: pinned at $(cat "$ROOT/components/rust/version"), but not installed"
@@ -177,7 +177,7 @@ set -eu
 . "$2/expect.sh"
 trees=${MAVERGREEN_TOOL_ROOT:-/}
 trees=${trees%/}/usr/local/mavergreen
-case "$MODE:$(uname -s)" in native:*|cross:Linux) rust=rust clang=clang22 ;; cross:*) rust=rust-cross clang=clang22-cross ;; esac
+case "$MODE:$(uname -s)" in mavericks:*|modern:Linux) rust=rust clang=clang22 ;; modern:*) rust=rust-cross clang=clang22-cross ;; esac
 expect RUSTC "$RUSTC" "$trees/$rust/bin/rustc"
 expect CARGO "$CARGO" "$trees/$rust/bin/cargo"
 expect AR "$AR" "$trees/$clang/bin/llvm-ar"
@@ -200,7 +200,7 @@ expect CARGO_INCREMENTAL "${CARGO_INCREMENTAL-unset}" 0
 expect 'cargo on PATH' "$(command -v cargo)" "$CARGO"
 expect 'rustc on PATH' "$(command -v rustc)" "$RUSTC"
 [ "$(uname -s)" = Linux ] || expect 'make on PATH' "$(command -v make)" "$trees/make/bin/make"
-if [ "$MODE" = native ]; then
+if [ "$MODE" = mavericks ]; then
     expect 'clang on PATH' "$(command -v clang)" "$trees/clang22/bin/clang"
     expect SDKROOT "$SDKROOT" "$3"
 else

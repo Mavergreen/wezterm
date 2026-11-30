@@ -1,7 +1,7 @@
 #!/bin/sh
 # platform: host-agnostic
-#   usage: tools.sh check [--root DIR] [--mode native|cross]
-#          tools.sh tree [--root DIR] [--mode native|cross] COMPONENT
+#   usage: tools.sh check [--root DIR] [--mode mavericks|modern]
+#          tools.sh tree [--root DIR] [--mode mavericks|modern] COMPONENT
 #          Each family product the build runs must be installed at exactly the release its pin names,
 #          read from <DIR>/usr/local/mavergreen/<short>/mavergreen.plist (DIR defaults to /, the mode to
 #          this host's). A release's native and cross products share one pin: rust and rust-cross read
@@ -16,7 +16,7 @@ set -eu
 REPO_ROOT=$(CDPATH= cd "$(dirname "$0")/.." && pwd)
 PYTHON=${PYTHON:-python}
 usage() {
-    printf 'usage: tools.sh check [--root DIR] [--mode native|cross]\n       tools.sh tree [--root DIR] [--mode native|cross] COMPONENT\n' >&2
+    printf 'usage: tools.sh check [--root DIR] [--mode mavericks|modern]\n       tools.sh tree [--root DIR] [--mode mavericks|modern] COMPONENT\n' >&2
     exit 2
 }
 case "${1:-}" in check|tree) action=$1 ;; *) usage ;; esac
@@ -37,8 +37,8 @@ if [ -z "$mode" ]; then
     mode=$(sh "$SHIPYARD_SCRIPTS/mavericks_mode.sh")
 fi
 case "$mode" in
-    native) products='rust:rust clang22:clang22 make:make' ;;
-    cross)
+    mavericks) products='rust:rust clang22:clang22 make:make' ;;
+    modern)
         case "${WEZTERM_TOOLS_HOST:-$(uname -s)}" in
             linux|Linux) products='rust:rust clang22:clang22' ;;
             *) products='rust-cross:rust clang22-cross:clang22 make:make' ;;
