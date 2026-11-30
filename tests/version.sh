@@ -42,7 +42,7 @@ pass 'the committed pin carries a well-formed COMMITTED'
 
 write_pin 20261026.072628
 assert_run 0 sh "$fixture/build/derive-upstream-version.sh"
-assert_run 0 env MAVERICKS_TAGS= sh "$fixture/build/version.sh" auto
+assert_run 0 env MAVERICKS_TAGS= MAVERICKS_ROOT="$fixture" MAVERICKS_UPSTREAM_FILE="$fixture/UPSTREAM_VERSION" sh "$SHIPYARD_SCRIPTS/version.sh" auto
 assert_output 'FULL=20261026.072628-mavericks.1'
 . "$SHIPYARD_SCRIPTS/lib/vercmp.sh"
 [ "$(comparison_key "$(sed -n 's/^FULL=//p' "$TEST_ROOT/output")")" = 20261026.072628.1 ] || fail 'comparison key must be dotted-numeric so Sparkle and the family comparator can order snapshots'

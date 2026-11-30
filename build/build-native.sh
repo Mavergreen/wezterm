@@ -1,17 +1,17 @@
 #!/bin/sh
 # platform: host-agnostic -- builds the Mavericks terminal in the release profile, natively on 10.9 or cross
-#   usage: build-native.sh [--mode native|cross]
+#   usage: build-native.sh [--mode mavericks|modern]
 #          Prepares (or verifies) the source, builds the four shipped executables for x86_64 10.9 with
-#          the pinned products for the mode (default native; build-cross.sh passes cross) and stages
+#          the pinned products for the mode (default mavericks; build-cross.sh passes modern) and stages
 #          the product bundle.
 set -eu
 REPO_ROOT=$(CDPATH= cd "$(dirname "$0")/.." && pwd)
 . "$REPO_ROOT/build/lib.sh"
-mode=native
+mode=mavericks
 case "$#:${1:-}:${2:-}" in
     0::) ;;
-    2:--mode:native|2:--mode:cross) mode=$2 ;;
-    *) printf 'usage: build-native.sh [--mode native|cross]\n' >&2; exit 2 ;;
+    2:--mode:mavericks|2:--mode:modern) mode=$2 ;;
+    *) printf 'usage: build-native.sh [--mode mavericks|modern]\n' >&2; exit 2 ;;
 esac
 "$PYTHON" "$REPO_ROOT/build/artifacts.py" gui-idle "$WORK_ROOT" "$REPO_ROOT"
 if [ -f "$WORK_ROOT/prepared.json" ]; then

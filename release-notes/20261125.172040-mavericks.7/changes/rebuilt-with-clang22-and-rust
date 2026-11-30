@@ -1,0 +1,1 @@
+WezTerm installs and runs exactly as before; this release only rebuilds it with clang22 22.1.8-mavericks.35 and rust 1.99.1-mavericks.23.

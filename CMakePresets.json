@@ -10,15 +10,15 @@
         "CMAKE_EXE_LINKER_FLAGS": "-fuse-ld=lld",
         "WEZTERM_PREPARED_SOURCE": "$env{MAVERICKS_BUILD_ROOT}/${sourceDirName}-wezterm-local/source"
       } },
-    { "name": "native", "inherits": ["mavericks-native", "updater"],
-      "displayName": "native -- the Sparkle updater on Mavericks 10.9, with the installed pinned clang22",
+    { "name": "mavericks", "inherits": ["mavericks-x86_64", "updater"],
+      "displayName": "mavericks -- the Sparkle updater on Mavericks 10.9, with the installed pinned clang22",
       "cacheVariables": { "CMAKE_OBJC_COMPILER": "/usr/local/mavergreen/clang22/bin/clang" } },
-    { "name": "cross", "inherits": ["mavericks-cross", "updater"],
-      "displayName": "cross -- the Sparkle updater on a modern host, with the installed pinned clang22-cross",
+    { "name": "modern", "inherits": ["mavericks-x86_64", "updater"],
+      "displayName": "modern -- the Sparkle updater on a modern host, with the installed pinned clang22-cross",
       "cacheVariables": { "CMAKE_OBJC_COMPILER": "/usr/local/mavergreen/clang22-cross/bin/clang" } }
   ],
   "buildPresets": [
-    { "name": "native", "configurePreset": "native" },
-    { "name": "cross", "configurePreset": "cross" }
+    { "name": "mavericks", "configurePreset": "mavericks" },
+    { "name": "modern", "configurePreset": "modern" }
   ]
 }

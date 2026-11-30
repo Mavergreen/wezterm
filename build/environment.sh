@@ -1,9 +1,9 @@
 #!/bin/sh
 # platform: host-agnostic -- selects Mavericks compiler, SDK and target tools on 10.9, a modern Mac or Linux
-#   usage: environment.sh [--mode native|cross] COMMAND [ARG...]
+#   usage: environment.sh [--mode mavericks|modern] COMMAND [ARG...]
 #          Runs COMMAND with the pinned products for the mode (default: this host's, as shipyard's
-#          mavericks_mode.sh says). native: rust, clang22 and the 10.9 SDK for everything.
-#          cross: the cross products (build/tools.sh: rust-cross and clang22-cross on a Mac, the
+#          mavericks_mode.sh says). mavericks: rust, clang22 and the 10.9 SDK for everything.
+#          modern: the cross products (build/tools.sh: rust-cross and clang22-cross on a Mac, the
 #          Linux-hosted rust and clang22 on Linux) build the x86_64 10.9 target; build scripts and proc
 #          macros build for the host with its own compiler (a Mac's /usr/bin/clang and its SDK, Linux's
 #          cc), so SDKROOT is set only inside the target compiler wrappers. WEZTERM_TOOLS_HOST (linux or
@@ -12,13 +12,13 @@ set -eu
 REPO_ROOT=$(CDPATH= cd "$(dirname "$0")/.." && pwd)
 . "$REPO_ROOT/build/lib.sh"
 . "$REPO_ROOT/build/msc.sh"
-usage() { fail 'usage: environment.sh [--mode native|cross] COMMAND [ARG...]'; }
+usage() { fail 'usage: environment.sh [--mode mavericks|modern] COMMAND [ARG...]'; }
 MODE=
 if [ "${1:-}" = --mode ]; then
     [ "$#" -ge 2 ] || usage
     MODE=$2
     shift 2
-    case "$MODE" in native|cross) ;; *) usage ;; esac
+    case "$MODE" in mavericks|modern) ;; *) usage ;; esac
 fi
 [ "$#" -gt 0 ] || usage
 [ -n "$MODE" ] || MODE=$(sh "$SHIPYARD_SCRIPTS/mavericks_mode.sh")
@@ -53,7 +53,7 @@ STRINGS=$CLANG_BIN/llvm-strings
 for tool in "$RUSTC" "$CARGO" "$AR" "$RANLIB" "$MAKE" "$CMAKE" "$OTOOL" "$LIPO" "$NM" "$STRINGS"; do
     [ -x "$tool" ] || fail "required family tool missing: $tool"
 done
-case "$MODE" in native) tools=$WORK_ROOT/tools ;; cross) tools=$WORK_ROOT/tools/cross ;; esac
+case "$MODE" in mavericks) tools=$WORK_ROOT/tools ;; modern) tools=$WORK_ROOT/tools/cross ;; esac
 mkdir -p "$tools"
 for language in cc cxx; do
     case "$language" in cc) compiler=$CLANG_BIN/clang ;; cxx) compiler=$CLANG_BIN/clang++ ;; esac
@@ -61,7 +61,7 @@ for language in cc cxx; do
 import os, sys
 quote = lambda s: "'" + s.replace("'", "'\\''") + "'"
 path, compiler, sdk, mode = sys.argv[1:]
-if mode == 'native':
+if mode == 'mavericks':
     text = '#!/bin/sh\nexec %s -isysroot %s "$@"\n' % (quote(compiler), quote(sdk))
 else:
     text = ('#!/bin/sh\nSDKROOT=%s\nexport SDKROOT\nexec %s -target x86_64-apple-macos10.9 -isysroot %s "$@"\n'
@@ -75,7 +75,7 @@ done
 CC=$tools/cc
 CXX=$tools/cxx
 CARGO_TARGET_X86_64_APPLE_DARWIN_LINKER=$CXX
-if [ "$MODE" = native ]; then
+if [ "$MODE" = mavericks ]; then
     SDKROOT=$SDK
     PATH=$RUST_BIN:$CLANG_BIN:$MAKE_BIN:$PATH
     export SDKROOT
