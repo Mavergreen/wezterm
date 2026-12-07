@@ -105,6 +105,10 @@ The version is `YYYYMMDD.HHMMSS-mavericks.N`, for example `20261026.072628-maver
 
 The upstream entry names the pin rather than `UPSTREAM_VERSION`, because the version is derived from that pin by `build/derive-upstream-version.sh`, which names both files.
 
+## Trust
+
+- trust: deviates: native-tls OS verifier only, no ca-certs bundle half (QUEUE NEW)
+
 ## Conformance deviations
 
 - on-target:build-root-tests: the x86_64 executions in the right-hand column of the table under "CI" need the build root, which only the build host has, and the Linux build job cannot run them, so it stops each at its first x86_64 execution: the libssh byte-order, Cocoa-availability and SecureTransport probes, the mux server's daemonizing child and `record`'s drain after the child exits, `build/check-local.sh --non-gui`, the per-package builds of the `window`, `wezterm-toast-notification` and `wezterm-gui` tests, the doctests, and the failure cases of upstream-tests.py's runner and of the release check. They run natively, in full, on a 10.9 box; everything that checks the installed product runs in vm-test through the release check. Exit: the build job compiles those probes and test binaries and hands them to vm-test beside upstream's, so the guest runs them.
