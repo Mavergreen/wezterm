@@ -13,14 +13,18 @@ mkdir -p "$EVIDENCE_DIR"
 cd "$SOURCE_DIR"
 "$CARGO" build --locked --release --target x86_64-apple-darwin -p security-framework --lib \
     --message-format=json-render-diagnostics > "$EVIDENCE_DIR/tls-artifacts.jsonl" 2> "$EVIDENCE_DIR/tls-build.log"
-"$PYTHON" - "$EVIDENCE_DIR/tls-artifacts.jsonl" "$TARGET_DIR/x86_64-apple-darwin/" > "$EVIDENCE_DIR/tls-artifacts.txt" <<'PY'
+"$PYTHON" - "$EVIDENCE_DIR/tls-artifacts.jsonl" "$TARGET_DIR/x86_64-apple-darwin/" "$EVIDENCE_DIR/tls-dependency-dirs.txt" > "$EVIDENCE_DIR/tls-artifacts.txt" <<'PY'
 import json, os, sys
 wanted = set(['security_framework', 'security_framework_sys', 'libc', 'core_foundation', 'core_foundation_sys'])
 found = {}
+dirs = set()
 for line in open(sys.argv[1]):
     row = json.loads(line)
     if row.get('reason') != 'compiler-artifact':
         continue
+    for path in row['filenames']:
+        if path.endswith(('.rlib', '.rmeta')) and path.startswith(sys.argv[2]):
+            dirs.add(os.path.dirname(path))
     name = row['target']['name']
     if name not in wanted:
         continue
@@ -33,8 +37,14 @@ if set(found) != wanted:
     raise ValueError('missing TLS artifacts: ' + repr(wanted - set(found)))
 for name in sorted(found):
     print(name + '\t' + found[name])
+with open(sys.argv[3], 'w') as out:
+    for d in sorted(dirs):
+        out.write(d + '\n')
 PY
 set --
+while IFS= read -r dir; do
+    set -- "$@" -L "dependency=$dir"
+done < "$EVIDENCE_DIR/tls-dependency-dirs.txt"
 TAB=$(printf '\t')
 while IFS="$TAB" read -r name artifact; do
     set -- "$@" --extern "$name=$artifact"
@@ -49,7 +59,7 @@ fi
 TLS_CRATE_DIR=$CRATES_DIR/security-framework
 export TLS_CRATE_DIR
 "$RUSTC" --edition 2021 --test "$ROOT/tests/fixtures/tls.rs" --target x86_64-apple-darwin \
-    -C "linker=$CXX" -C debuginfo=0 -L "dependency=$TARGET_DIR/x86_64-apple-darwin/release/deps" \
+    -C "linker=$CXX" -C debuginfo=0 \
     "$@" -o "$EVIDENCE_DIR/tls-tests"
 umask 077
 TLS_FIXTURE_DIR=$(mktemp -d "$WORK_ROOT/tls-fixtures.XXXXXX")

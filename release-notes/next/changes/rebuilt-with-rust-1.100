@@ -1,0 +1,1 @@
+WezTerm installs and runs exactly as before; this release only rebuilds it with Rust 1.100.
