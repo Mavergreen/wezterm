@@ -232,8 +232,8 @@ for short, dep, shape in (('rust', 'Mavergreen/rust', 'mavericks'), ('clang22', 
 check(not owners('components/recaulk/version'), 'the shared preset already manages components/recaulk/version')
 scheduled = [r for r in config.get('packageRules', []) if 'schedule' in r]
 check(len(scheduled) == 1 and scheduled[0].get('matchDepNames') == ['wezterm/wezterm']
-      and scheduled[0].get('schedule') == ['* 4 * * 1'] and set(scheduled[0]) <= {'description', 'matchDepNames', 'schedule', 'prBodyNotes'},
-      'one schedule, Mondays 04:00-05:00 UTC, on the WezTerm snapshot alone')
+      and scheduled[0].get('schedule') == ['* * * * 1'] and set(scheduled[0]) <= {'description', 'matchDepNames', 'schedule', 'prBodyNotes'},
+      'one schedule, any time on Monday UTC, on the WezTerm snapshot alone')
 for r in config.get('packageRules', []):
     check(bool((r.get('description') or '').strip()), 'packageRule %s has no description' % r.get('matchDepNames'))
 for p in problems:
