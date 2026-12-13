@@ -61,12 +61,12 @@
   ],
   "packageRules": [
     {
-      "description": "One WezTerm snapshot a week, not one per commit to main: each bump is a release, and the pins bot downloads five tarballs for it.",
+      "description": "One WezTerm snapshot a week, not one per commit to main: each bump is a release, and the pins bot downloads five tarballs for it. The window is all of Monday UTC: the hosted app does not run every hour.",
       "matchDepNames": [
         "wezterm/wezterm"
       ],
       "schedule": [
-        "* 4 * * 1"
+        "* * * * 1"
       ],
       "prBodyNotes": [
         "**The pins beside DIGEST:** `.github/workflows/pins-bot.yml` writes `SHA256`, `COMMITTED`, each submodule's `_DIGEST` and `_SHA256` and `components/wezterm/gitlinks.json` on this branch, after checking with git that each tarball is its commit's tree. Until then the build fails at the first fetch. If the bot failed, run `sh scripts/pin-source-tarballs.sh --fill` on this branch and push what it writes."
