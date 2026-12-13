@@ -256,9 +256,7 @@ jobs:
           image-key: ${{ secrets.MAVERICKS_VM_KEY }}
           cpu: '4'
           mem: '8192'
-          # spec: INGREDIENTS.md "CI" -- the guest's shipyard is the action's checkout, with no installed
-          #       version file and no git that runs, so tests/package.sh's base component reads this
-          envs: 'WEZTERM_FULL_VERSION SHIPYARD_VERSION'
+          envs: 'WEZTERM_FULL_VERSION'
           copyback: false
           run: |
             sw_vers
