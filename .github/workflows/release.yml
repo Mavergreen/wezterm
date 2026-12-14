@@ -271,7 +271,8 @@ jobs:
             logs="$(mktemp -d /tmp/upstream-tests.XXXXXX)"
             # spec: INGREDIENTS.md "Conformance deviations" on-target:gui -- the guest has no
             #       WindowServer, so the tests that need one are excluded here alone
-            cat tests/upstream-exclusions tests/upstream-exclusions-headless > "$logs/exclusions"
+            # spec: PORT.md "Upstream's own tests" -- nor the build's source tree, so neither are the tests that read it
+            cat tests/upstream-exclusions tests/upstream-exclusions-headless tests/upstream-exclusions-no-source > "$logs/exclusions"
             s=0; python tests/support/upstream-tests.py run upstream-tests/manifest.jsonl "$logs/exclusions" "$logs" \
               --ssh-probe wezterm-ssh/test/lib || s=$?
             if [ "$s" -ne 0 ]; then
