@@ -1,6 +1,6 @@
 REPO=https://github.com/wezterm/wezterm.git
 REF=main
-DIGEST=d3ea91de7c80dbf1d4833c1e636ca4c9efe42630
+DIGEST=5bd1a6af071cb65279e1bd0bd2aa2b455adb0050
 SHA256=3f48a24bb0447976585b9b6324fd96d90382283ee3021a111147c1fbd642c3fc
 COMMITTED=20261221.010340
 FREETYPE2_REPO=https://github.com/freetype/freetype.git
